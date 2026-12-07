@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { AlertTriangle, CheckCircle2, Download, Loader2, Sparkles } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Download, Loader2, PlayCircle, Sparkles } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -84,15 +84,26 @@ export function TrainingDraftPage() {
           </>
         }
         actions={
-          draft.status === 'ready' &&
-          draft.outputs.includes('slides') && (
-            <Button
-              disabled={download.isPending}
-              onClick={() => download.mutate({ id: draft.id, title: draft.title }, { onError: (err) => toast.error(err.message) })}
-            >
-              <Download className="h-4 w-4" aria-hidden />
-              {download.isPending ? 'Building the deck…' : 'Download PowerPoint'}
-            </Button>
+          draft.status === 'ready' && (
+            <div className="flex flex-wrap gap-2">
+              {draft.outputs.includes('lesson') && (
+                <Button asChild variant="outline">
+                  <Link to="play">
+                    <PlayCircle className="h-4 w-4" aria-hidden />
+                    Preview lesson
+                  </Link>
+                </Button>
+              )}
+              {draft.outputs.includes('slides') && (
+                <Button
+                  disabled={download.isPending}
+                  onClick={() => download.mutate({ id: draft.id, title: draft.title }, { onError: (err) => toast.error(err.message) })}
+                >
+                  <Download className="h-4 w-4" aria-hidden />
+                  {download.isPending ? 'Building the deck…' : 'Download PowerPoint'}
+                </Button>
+              )}
+            </div>
           )
         }
       />
@@ -180,8 +191,8 @@ function DraftContent({ draft, content }: { draft: TrainingDraft; content: Train
             </div>
           )}
           <p className="text-xs text-slate-500">
-            Coming next: play the interactive lesson, and a full editor. The PowerPoint's speaker notes say which source each slide came from
-            and whether it has been checked.
+            Click Preview lesson to take the lesson as a learner would; nothing is recorded. A full editor comes next. The PowerPoint's
+            speaker notes say which source each slide came from and whether it has been checked.
           </p>
         </CardContent>
       </Card>
@@ -341,7 +352,7 @@ function DraftContent({ draft, content }: { draft: TrainingDraft; content: Train
   )
 }
 
-/** A plain reading view of a block. The interactive player comes in a later piece. */
+/** A plain reading view of a block, for review. The learner's interactive view is player/Pieces.tsx. */
 function BlockView({ block, content }: { block: TrainingBlock; content: TrainingContent }) {
   const items = (render: (item: TrainingBlock['items'][number], i: number) => ReactNode) => (
     <ul className="ml-5 list-disc text-sm text-slate-700">{block.items.map((item, i) => <li key={i}>{render(item, i)}</li>)}</ul>

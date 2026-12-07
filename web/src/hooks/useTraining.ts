@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch, db, unwrap } from '@/lib/db'
-import type { TrainingDraft, TrainingOutput, TrainingPiece, TrainingRevision } from '@/types/domain'
+import type { TrainingContent, TrainingDraft, TrainingOutput, TrainingPiece, TrainingRevision } from '@/types/domain'
 
 const stillWriting = (draft: Pick<TrainingDraft, 'status'>) => draft.status === 'queued' || draft.status === 'generating'
 
@@ -72,6 +72,41 @@ export function useDownloadSlides() {
       URL.revokeObjectURL(url)
     },
   })
+}
+
+/**
+ * The pictures a lesson places ("image:S<n>"), as addresses the page can show,
+ * keyed by that reference. Each is read through GET /api/files/:id, so the
+ * caller's own access decides; a picture they can't read is simply missing.
+ */
+export function useLessonPictures(content: TrainingContent | null | undefined) {
+  const wanted = new Set(
+    (content?.sections ?? []).flatMap((s) => s.blocks.map((b) => b.media)).filter((m) => m.startsWith('image:')),
+  )
+  const assetIds = [...wanted].map((m) => content?.sources.find((s) => `image:${s.ref}` === m)?.asset_id).filter((id): id is string => !!id)
+  const query = useQuery({
+    queryKey: ['lesson-pictures', ...assetIds],
+    enabled: assetIds.length > 0,
+    staleTime: Infinity,
+    queryFn: async () => {
+      const assets = unwrap(
+        await db
+          .from('knowledge_assets')
+          .select('id, current:knowledge_asset_versions!knowledge_assets_current_version_id_fkey(file:source_files!knowledge_asset_versions_source_file_id_fkey(id))')
+          .in('id', assetIds),
+      )
+      const urls: Record<string, string> = {}
+      for (const source of content?.sources ?? []) {
+        const media = `image:${source.ref}`
+        const fileId = assets.find((a) => a.id === source.asset_id)?.current?.file?.id
+        if (!wanted.has(media) || !fileId) continue
+        const res = await apiFetch(`/api/files/${fileId}`)
+        if (res.ok) urls[media] = URL.createObjectURL(await res.blob())
+      }
+      return urls
+    },
+  })
+  return query.data ?? {}
 }
 
 /** Which pieces of a draft have been ticked as checked, and by whom (00112). */
