@@ -22,6 +22,7 @@ import { MembersPage } from '@/components/client/MembersPage'
 import { ClientAuditPage } from '@/components/client/ClientAuditPage'
 import { NewTrainingPage } from '@/components/training/NewTrainingPage'
 import { TrainingDraftPage, TrainingPage } from '@/components/training/TrainingPages'
+import { LessonPlayerPage } from '@/components/training/player/LessonPlayer'
 import {
   ClientsPage,
   PeoplePage,
@@ -68,6 +69,7 @@ function App() {
                   <Route path="training" element={<TrainingPage />} />
                   <Route path="training/new" element={<NewTrainingPage />} />
                   <Route path="training/:draftId" element={<TrainingDraftPage />} />
+                  <Route path="training/:draftId/play" element={<LessonPlayerPage />} />
                 </Route>
               </Route>
 
