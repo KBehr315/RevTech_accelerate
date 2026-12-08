@@ -14,11 +14,13 @@ import { AuditTable } from '@/components/common/AuditTable'
 import { ErrorText, PageHeader } from '@/components/common/PageHeader'
 import { useSession } from '@/hooks/useSession'
 import {
+  useAiProviders,
   useAllClients,
   useHealthCheck,
   usePeople,
   usePlatformAudit,
   usePlatformSettings,
+  useSetClientAiBilling,
   useSetPlatformRole,
   useSetProfileActive,
   useUpdatePlatformSettings,
@@ -27,7 +29,7 @@ import {
 import { CLASSIFICATION_LABELS, CLIENT_ROLE_LABELS, CLIENT_STATUS_LABELS, PLATFORM_ROLE_LABELS } from '@/lib/labels'
 import { formatDate, formatDateTime } from '@/lib/utils'
 import { useAuthStore } from '@/store/authStore'
-import type { ClientRole, PlatformRole } from '@/types/domain'
+import type { AiBilling, Client, ClientRole, PlatformRole } from '@/types/domain'
 import { NewClientButton } from './NewClientDialog'
 
 export function PlatformHomePage() {
@@ -98,6 +100,7 @@ function HealthCheckCard() {
 
 export function ClientsPage() {
   const { data: clients, isLoading } = useAllClients()
+  const { data: providers } = useAiProviders()
   const { data: session } = useSession()
   const memberOf = new Set(session?.workspaces.map((w) => w.client.id))
 
@@ -115,7 +118,8 @@ export function ClientsPage() {
                   <p className="font-medium text-slate-900">{c.name}</p>
                   <p className="text-xs text-slate-500">/c/{c.slug} · created {formatDate(c.created_at)}</p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <AiBillingSelect client={c} ownServices={providers?.filter((p) => p.owner_client_id === c.id && p.is_enabled).length ?? 0} />
                   <Badge variant={c.status === 'active' ? 'success' : c.status === 'setup' ? 'warning' : 'neutral'}>
                     {CLIENT_STATUS_LABELS[c.status]}
                   </Badge>
@@ -132,6 +136,52 @@ export function ClientsPage() {
           </ul>
         </CardContent>
       </Card>
+    </div>
+  )
+}
+
+/**
+ * Who pays for a client's AI use. Switching moves the client onto the matching
+ * AI services (set_client_ai_billing); a client paying its own way never falls
+ * back to RevTech's account.
+ */
+function AiBillingSelect({ client, ownServices }: { client: Client; ownServices: number }) {
+  const setBilling = useSetClientAiBilling()
+  const id = `billing-${client.id}`
+  return (
+    <div className="flex flex-col items-end gap-0.5">
+      <Label htmlFor={id} className="sr-only">
+        Who pays for {client.name}'s AI use
+      </Label>
+      <Select
+        value={client.ai_billing}
+        disabled={setBilling.isPending}
+        onValueChange={(billing) =>
+          setBilling.mutate(
+            { clientId: client.id, billing: billing as AiBilling },
+            {
+              onSuccess: (c) =>
+                toast.success(
+                  c.ai_billing === 'client'
+                    ? `${c.name} now uses its own AI account.`
+                    : `${c.name} now uses RevTech's AI account.`,
+                ),
+              onError: (err) => toast.error(err.message),
+            },
+          )
+        }
+      >
+        <SelectTrigger id={id} className="h-8 w-60 text-xs">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="revtech">AI paid by RevTech (rebilled)</SelectItem>
+          <SelectItem value="client">AI paid by the client's own account</SelectItem>
+        </SelectContent>
+      </Select>
+      {client.ai_billing === 'client' && ownServices === 0 && (
+        <span className="text-xs text-status-red">No AI service on its account yet: add one under AI providers.</span>
+      )}
     </div>
   )
 }

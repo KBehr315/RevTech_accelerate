@@ -30,6 +30,7 @@ import {
   PlatformSettingsPage,
 } from '@/components/platform/PlatformPages'
 import { AiProvidersPage } from '@/components/platform/AiProvidersPage'
+import { AiUsagePage } from '@/components/platform/AiUsagePage'
 import { ViewAsPage } from '@/components/platform/ViewAsPage'
 
 function App() {
@@ -85,6 +86,7 @@ function App() {
                 <Route path="/platform/people" element={<PeoplePage />} />
                 <Route path="/platform/view-as" element={<ViewAsPage />} />
                 <Route path="/platform/ai-providers" element={<AiProvidersPage />} />
+                <Route path="/platform/ai-usage" element={<AiUsagePage />} />
                 <Route path="/platform/audit" element={<Navigate to="/platform/settings" replace />} />
                 <Route path="/platform/settings" element={<PlatformSettingsPage />} />
               </Route>

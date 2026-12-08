@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft,
+  BarChart3,
   Building2,
   ChevronDown,
   ChevronRight,
@@ -82,6 +83,7 @@ function platformNav(): NavItem[] {
     { to: '/platform/people', label: 'People & roles', icon: Users },
     { to: '/platform/view-as', label: 'View as…', icon: Eye },
     { to: '/platform/ai-providers', label: 'AI providers', icon: Cpu },
+    { to: '/platform/ai-usage', label: 'AI usage', icon: BarChart3 },
     { to: '/platform/settings', label: 'Settings', icon: Settings },
   ]
 }

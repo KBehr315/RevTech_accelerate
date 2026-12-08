@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { db, unwrap } from '@/lib/db'
 import type { Database } from '@/types/database.types'
-import type { ClientRole, Job, PlatformRole } from '@/types/domain'
+import type { AiBilling, ClientRole, Job, PlatformRole } from '@/types/domain'
 
 type Tables = Database['public']['Tables']
 
@@ -102,6 +102,27 @@ export function useSaveAiProvider() {
         ? unwrap(await db.from('ai_providers').update(fields).eq('id', id).select().single())
         : unwrap(await db.from('ai_providers').insert(fields).select().single()),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['platform', 'ai-providers'] }),
+  })
+}
+
+/** Changes who pays for a client's AI use (set_client_ai_billing, 00113). Platform Administrators only. */
+export function useSetClientAiBilling() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ clientId, billing }: { clientId: string; billing: AiBilling }) =>
+      unwrap(await db.rpc('set_client_ai_billing', { p_client_id: clientId, p_billing: billing })),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['platform', 'clients'] })
+      void queryClient.invalidateQueries({ queryKey: ['session'] })
+    },
+  })
+}
+
+/** AI calls and tokens by month, client and connection (ai_usage_report, 00113). Dates are YYYY-MM-DD, both inclusive. */
+export function useAiUsage(from: string, to: string) {
+  return useQuery({
+    queryKey: ['platform', 'ai-usage', from, to],
+    queryFn: async () => unwrap(await db.rpc('ai_usage_report', { p_from: from, p_to: to })),
   })
 }
 

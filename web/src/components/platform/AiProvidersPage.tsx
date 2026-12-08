@@ -10,7 +10,7 @@ import { Input, Label } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorText, PageHeader } from '@/components/common/PageHeader'
-import { useAiProviders, useAiProviderTest, usePlatformSettings, useSaveAiProvider } from '@/hooks/usePlatform'
+import { useAiProviders, useAiProviderTest, useAllClients, usePlatformSettings, useSaveAiProvider } from '@/hooks/usePlatform'
 import { AI_PROVIDER_KIND_LABELS, CLASSIFICATIONS, CLASSIFICATION_LABELS, classificationRank } from '@/lib/labels'
 import type { AiProvider, AiProviderKind, Classification } from '@/types/domain'
 
@@ -24,7 +24,12 @@ interface Draft {
   maxClassification: Classification
   isEnabled: boolean
   retentionTerms: string
+  /** REVTECH, or the id of the client whose account it is. */
+  owner: string
 }
+
+/** The owner select's value for RevTech's own connections. */
+const REVTECH = 'revtech'
 
 const EMPTY: Draft = {
   name: '',
@@ -35,6 +40,7 @@ const EMPTY: Draft = {
   maxClassification: 'internal',
   isEnabled: false,
   retentionTerms: '',
+  owner: REVTECH,
 }
 
 function toDraft(p: AiProvider): Draft {
@@ -49,12 +55,15 @@ function toDraft(p: AiProvider): Draft {
     maxClassification: p.max_classification,
     isEnabled: p.is_enabled,
     retentionTerms: p.retention_terms ?? '',
+    owner: p.owner_client_id ?? REVTECH,
   }
 }
 
 export function AiProvidersPage() {
   const { data: providers, isLoading } = useAiProviders()
   const { data: settings } = usePlatformSettings()
+  const { data: clients } = useAllClients()
+  const clientName = (id: string | null) => (id ? (clients?.find((c) => c.id === id)?.name ?? 'a client') : 'RevTech')
   const save = useSaveAiProvider()
   const [draft, setDraft] = useState<Draft | null>(null)
   const ceiling = settings ? classificationRank(settings.max_classification) : 4
@@ -82,6 +91,7 @@ export function AiProvidersPage() {
       max_classification: draft.maxClassification,
       is_enabled: draft.isEnabled,
       retention_terms: draft.retentionTerms.trim() || null,
+      owner_client_id: draft.owner === REVTECH ? null : draft.owner,
     })
     toast.success('Saved')
     close()
@@ -104,6 +114,9 @@ export function AiProvidersPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-medium text-slate-900">{p.name}</p>
                     <Badge variant={p.is_enabled ? 'success' : 'neutral'}>{p.is_enabled ? 'Enabled' : 'Disabled'}</Badge>
+                    <Badge variant={p.owner_client_id ? 'warning' : 'neutral'}>
+                      {p.owner_client_id ? `${clientName(p.owner_client_id)}'s account` : "RevTech's account"}
+                    </Badge>
                   </div>
                   <p className="text-xs text-slate-500">
                     {AI_PROVIDER_KIND_LABELS[p.kind]} · up to {CLASSIFICATION_LABELS[p.max_classification]} · CUI: not approved
@@ -140,6 +153,23 @@ export function AiProvidersPage() {
               <div className="flex flex-col gap-1">
                 <Label htmlFor="ai-name">Name</Label>
                 <Input id="ai-name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="ai-owner">Whose account is this?</Label>
+                <Select value={draft.owner} onValueChange={(owner) => setDraft({ ...draft, owner })}>
+                  <SelectTrigger id="ai-owner"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={REVTECH}>RevTech's (we pay and rebill)</SelectItem>
+                    {clients?.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>{c.name}'s own account (they pay)</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-slate-500">
+                  {draft.owner === REVTECH
+                    ? 'Used by clients RevTech pays for, and for Global library work.'
+                    : `Used only for ${clientName(draft.owner)}'s work, once that client is set to pay for its own AI use (Platform > Clients). Give its key its own Key Vault secret name.`}
+                </p>
               </div>
               <div className="flex flex-col gap-1">
                 <Label htmlFor="ai-kind">Service</Label>

@@ -380,6 +380,8 @@ const STAGES: ApprovalStage[] = ['contributor', 'sme', 'client']
 function GovernanceStep({ client, save }: { client: Client; save: Save }) {
   const { data: settings } = usePlatformSettings()
   const { data: providers } = useAiProviders()
+  // Only services that fit who pays (00113): the database refuses the rest.
+  const usable = providers?.filter((p) => (client.ai_billing === 'client' ? p.owner_client_id === client.id : !p.owner_client_id))
   const [maxClass, setMaxClass] = useState<Classification>(client.max_classification)
   const [allowed, setAllowed] = useState(client.allowed_ai_providers)
   const [stages, setStages] = useState(client.approval_stages)
@@ -421,12 +423,19 @@ function GovernanceStep({ client, save }: { client: Client; save: Save }) {
 
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-sm font-medium text-slate-700">AI services this client allows</legend>
-          {!providers?.length && (
+          <p className="text-xs text-slate-500">
+            {client.ai_billing === 'client'
+              ? `${client.name} pays for its own AI use, so only AI services on its own account are listed. RevTech changes this.`
+              : "AI use is on RevTech's account. RevTech changes this if the client brings its own."}
+          </p>
+          {!usable?.length && (
             <p className="text-sm text-slate-500">
-              No AI services are enabled on the platform yet. A Platform Administrator adds them under AI providers.
+              {client.ai_billing === 'client'
+                ? "No AI service on this client's own account is enabled yet. A Platform Administrator adds it under AI providers."
+                : 'No AI services are enabled on the platform yet. A Platform Administrator adds them under AI providers.'}
             </p>
           )}
-          {providers?.map((p) => {
+          {usable?.map((p) => {
             const tooLow = classificationRank(p.max_classification) < classificationRank(maxClass)
             return (
               <label key={p.id} htmlFor={`provider-${p.id}`} className="flex items-start gap-2 text-sm">

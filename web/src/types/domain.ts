@@ -71,8 +71,28 @@ export type AiProvider = {
   cui_approved: boolean
   is_enabled: boolean
   retention_terms: string | null
+  /** Null for RevTech's own connections, or the one client whose account it is (00113). */
+  owner_client_id: string | null
   created_at: string
   updated_at: string
+}
+
+/** Who pays for a client's AI use (00113): RevTech (and rebills), or the client's own account. */
+export type AiBilling = 'revtech' | 'client'
+
+/** One row of ai_usage_report: a month's calls and tokens for one client and connection. */
+export type AiUsageRow = {
+  month: string
+  client_id: string | null
+  client_name: string
+  ai_billing: AiBilling
+  provider_name: string
+  provider_owner: string | null
+  calls: number
+  succeeded: number
+  not_succeeded: number
+  input_tokens: number
+  output_tokens: number
 }
 
 export type Client = {
@@ -87,6 +107,8 @@ export type Client = {
   dassian_products: string[]
   max_classification: Classification
   allowed_ai_providers: string[]
+  /** Changed only by a Platform Administrator, through set_client_ai_billing. */
+  ai_billing: AiBilling
   branding: Branding
   accessibility_requirements: string | null
   export_control_notes: string | null
