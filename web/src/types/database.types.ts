@@ -1,10 +1,13 @@
 // Hand-authored to match db/migrations/00100_platform_identity_and_tenancy.sql
-// and the migrations after it (00101 jobs, 00102 AI gateway, 00103-00110 knowledge library, 00111 training drafts).
+// and the migrations after it (00101 jobs, 00102 AI gateway, 00103-00110 knowledge library, 00111 training drafts,
+// 00113 AI billing).
 // Update this alongside every migration that changes a table or function the
 // web app uses. Insert/Update list only what callers may actually write: RLS and
 // column grants refuse the rest.
 import type {
+  AiBilling,
   AiProvider,
+  AiUsageRow,
   AssetAudience,
   AuditEvent,
   Client,
@@ -292,6 +295,8 @@ export type Database = {
       }
       set_client_roles: { Args: { p_client_id: string; p_profile_id: string; p_roles: ClientRole[] }; Returns: undefined }
       activate_client: { Args: { p_client_id: string }; Returns: Client }
+      set_client_ai_billing: { Args: { p_client_id: string; p_billing: AiBilling }; Returns: Client }
+      ai_usage_report: { Args: { p_from: string; p_to: string }; Returns: AiUsageRow[] }
       request_health_check: { Args: Record<string, never>; Returns: Job }
       request_ai_provider_test: { Args: { p_provider_id: string }; Returns: Job }
       search_library: { Args: { p_client_id: string | null; p_query: string; p_limit?: number }; Returns: SearchResult[] }
