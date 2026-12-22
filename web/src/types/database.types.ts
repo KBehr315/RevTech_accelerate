@@ -1,5 +1,5 @@
 // Hand-authored to match db/migrations/00100_platform_identity_and_tenancy.sql
-// and the migrations after it (00101 jobs, 00102 AI gateway, 00103-00110 knowledge library, 00111 training drafts).
+// and the migrations after it (00101 jobs, 00102 AI gateway, 00103-00110 knowledge library, 00111 training drafts, 00114 writing in Claude yourself).
 // Update this alongside every migration that changes a table or function the
 // web app uses. Insert/Update list only what callers may actually write: RLS and
 // column grants refuse the rest.
@@ -322,6 +322,20 @@ export type Database = {
         }
         Returns: TrainingDraft
       }
+      start_training_handoff: {
+        Args: {
+          p_client_id: string
+          p_brief: string
+          p_outputs: TrainingOutput[]
+          p_pieces: TrainingPiece[]
+          p_asset_ids: string[]
+          p_videos: { url: string; note: string }[]
+        }
+        Returns: TrainingDraft
+      }
+      submit_training_answer: { Args: { p_draft_id: string; p_answer: string }; Returns: TrainingDraft }
+      start_revision_handoff: { Args: { p_draft_id: string; p_part_id: string; p_instruction: string }; Returns: TrainingRevision }
+      submit_revision_answer: { Args: { p_revision_id: string; p_answer: string }; Returns: TrainingRevision }
       check_training_part: { Args: { p_draft_id: string; p_part_id: string; p_checked: boolean }; Returns: undefined }
       edit_training_part: { Args: { p_draft_id: string; p_part_id: string; p_part: Record<string, unknown> }; Returns: TrainingDraft }
       revise_training_part: { Args: { p_draft_id: string; p_part_id: string; p_instruction: string }; Returns: TrainingRevision }

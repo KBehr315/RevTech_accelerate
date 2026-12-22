@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { Sparkles, X } from 'lucide-react'
+import { ClipboardCopy, Sparkles, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -10,7 +10,7 @@ import { PageHeader } from '@/components/common/PageHeader'
 import { UploadArea } from '@/components/library/LibraryParts'
 import { useWorkspace } from '@/components/client/workspace'
 import { useAssets, type LibraryAsset } from '@/hooks/useLibrary'
-import { useStartTrainingDraft } from '@/hooks/useTraining'
+import { useStartTrainingDraft, useStartTrainingHandoff } from '@/hooks/useTraining'
 import { SCOPE_LABELS } from '@/lib/labels'
 import type { TrainingOutput, TrainingPiece } from '@/types/domain'
 import { PIECE_LABELS } from './labels'
@@ -22,6 +22,8 @@ export function NewTrainingPage() {
   const { client } = useWorkspace()
   const navigate = useNavigate()
   const startDraft = useStartTrainingDraft()
+  const startHandoff = useStartTrainingHandoff()
+  const starting = startDraft.isPending || startHandoff.isPending
   const [brief, setBrief] = useState('')
   const [outputs, setOutputs] = useState<TrainingOutput[]>(['slides', 'lesson'])
   const [pieces, setPieces] = useState<TrainingPiece[]>(Object.keys(PIECE_LABELS) as TrainingPiece[])
@@ -30,9 +32,11 @@ export function NewTrainingPage() {
 
   const toggle = <T,>(list: T[], value: T, on: boolean) => (on ? [...list, value] : list.filter((v) => v !== value))
 
-  async function build() {
+  /** 'platform': the platform's AI writes it. 'handoff': you write it in Claude and paste the answer back (00114). */
+  async function build(method: 'platform' | 'handoff') {
     try {
-      const draft = await startDraft.mutateAsync({ clientId: client.id, brief, outputs, pieces, assetIds, videos })
+      const request = { clientId: client.id, brief, outputs, pieces, assetIds, videos }
+      const draft = await (method === 'platform' ? startDraft : startHandoff).mutateAsync(request)
       navigate(`/c/${client.slug}/training/${draft.id}`)
     } catch (err) {
       toast.error((err as Error).message)
@@ -129,12 +133,24 @@ export function NewTrainingPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-slate-500">
-          Claude's draft opens as a <strong>Draft</strong>, with notes on anything to check. Nobody else can see it until it's published.
+          Claude's draft opens as a <strong>Draft</strong>, with notes on anything to check. Nobody else can see it until it's published.{' '}
+          <strong>Write it in Claude myself</strong> uses your own Claude account instead of the platform's: you copy a request into Claude and paste the answer back.
         </p>
-        <Button disabled={!brief.trim() || !outputs.length || startDraft.isPending} onClick={() => void build()}>
-          <Sparkles className="h-4 w-4" aria-hidden />
-          {startDraft.isPending ? 'Starting…' : 'Build with Claude'}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            disabled={!brief.trim() || !outputs.length || starting}
+            onClick={() => void build('handoff')}
+            title="Copy a ready-made request into your own Claude account (RevTech's Claude Team), then paste Claude's answer back here."
+          >
+            <ClipboardCopy className="h-4 w-4" aria-hidden />
+            Write it in Claude myself
+          </Button>
+          <Button disabled={!brief.trim() || !outputs.length || starting} onClick={() => void build('platform')}>
+            <Sparkles className="h-4 w-4" aria-hidden />
+            {startDraft.isPending ? 'Starting…' : 'Build with Claude'}
+          </Button>
+        </div>
       </div>
     </div>
   )

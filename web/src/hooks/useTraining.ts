@@ -186,3 +186,56 @@ export function useReviseTrainingPart(draftId: string) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['training-revisions', draftId] }),
   })
 }
+
+// ============================================================================
+// Writing in Claude yourself (00114): the platform prepares a package to paste
+// into Claude, and the person pastes Claude's answer back.
+// ============================================================================
+
+/** Records a draft to write in Claude; the worker prepares the package (start_training_handoff). */
+export function useStartTrainingHandoff() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (request: DraftRequest) =>
+      unwrap(
+        await db.rpc('start_training_handoff', {
+          p_client_id: request.clientId,
+          p_brief: request.brief,
+          p_outputs: request.outputs,
+          p_pieces: request.pieces,
+          p_asset_ids: request.assetIds,
+          p_videos: request.videos,
+        }),
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['training-drafts'] }),
+  })
+}
+
+/** Sends Claude's pasted answer to be checked and saved as the draft. */
+export function useSubmitTrainingAnswer(draftId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (answer: string) => unwrap(await db.rpc('submit_training_answer', { p_draft_id: draftId, p_answer: answer })),
+    onSuccess: (draft) => queryClient.setQueryData(['training-draft', draftId], draft),
+  })
+}
+
+/** Asks for a package to rewrite one piece in Claude. */
+export function useStartRevisionHandoff(draftId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ partId, instruction }: { partId: string; instruction: string }) =>
+      unwrap(await db.rpc('start_revision_handoff', { p_draft_id: draftId, p_part_id: partId, p_instruction: instruction })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['training-revisions', draftId] }),
+  })
+}
+
+/** Sends Claude's pasted rewrite of one piece to be checked and put in place. */
+export function useSubmitRevisionAnswer(draftId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ revisionId, answer }: { revisionId: string; answer: string }) =>
+      unwrap(await db.rpc('submit_revision_answer', { p_revision_id: revisionId, p_answer: answer })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['training-revisions', draftId] }),
+  })
+}
