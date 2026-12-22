@@ -19,6 +19,7 @@ export const PIECE_LABELS: Record<TrainingPiece, string> = {
 export const DRAFT_STATUS_LABELS: Record<TrainingDraft['status'], string> = {
   queued: 'Waiting to start',
   generating: 'Claude is writing',
+  handoff: "Waiting for Claude's answer",
   ready: 'Draft',
   failed: 'Failed',
 }

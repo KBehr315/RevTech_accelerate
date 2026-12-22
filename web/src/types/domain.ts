@@ -357,6 +357,9 @@ export type TrainingContent = {
   videos: { ref: string; url: string; note: string }[]
 }
 
+/** Who writes a draft or a rewrite: the platform's AI, or the person in Claude, pasting the answer back (00114). */
+export type TrainingMethod = 'platform' | 'handoff'
+
 /** A training draft written by AI (00111). */
 export type TrainingDraft = {
   id: string
@@ -367,9 +370,14 @@ export type TrainingDraft = {
   pieces: TrainingPiece[]
   asset_ids: string[]
   videos: { url: string; note: string }[]
-  status: 'queued' | 'generating' | 'ready' | 'failed'
+  /** 'handoff': waiting for Claude's answer to be pasted in (00114). */
+  status: 'queued' | 'generating' | 'handoff' | 'ready' | 'failed'
   status_detail: string | null
   content: TrainingContent | null
+  /** 'handoff': written in Claude by the person and pasted in, not by the platform's AI (00114). */
+  method: TrainingMethod
+  /** The package to paste into Claude. */
+  handoff_prompt: string | null
   model: string | null
   job_id: string | null
   created_by: string
@@ -391,8 +399,10 @@ export type TrainingRevision = {
   draft_id: string
   part_id: string
   instruction: string
-  status: 'queued' | 'running' | 'done' | 'failed'
+  status: 'queued' | 'running' | 'handoff' | 'done' | 'failed'
   detail: string | null
+  method: TrainingMethod
+  handoff_prompt: string | null
   job_id: string | null
   created_by: string
   created_at: string

@@ -1,12 +1,19 @@
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { Loader2, PenLine } from 'lucide-react'
+import { ClipboardCopy, Loader2, PenLine } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input, Label, Textarea } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { useCheckTrainingPart, useEditTrainingPart, useReviseTrainingPart } from '@/hooks/useTraining'
+import {
+  useCheckTrainingPart,
+  useEditTrainingPart,
+  useReviseTrainingPart,
+  useStartRevisionHandoff,
+  useSubmitRevisionAnswer,
+} from '@/hooks/useTraining'
+import { HandoffPanel } from './Handoff'
 import type { TrainingBlock, TrainingQuestion, TrainingRevision, TrainingSlide } from '@/types/domain'
 
 /** Who ticked a piece as checked, and when. */
@@ -53,6 +60,7 @@ export function ReviewControls({
 }) {
   const [open, setOpen] = useState(false)
   const rewriting = revision?.status === 'queued' || revision?.status === 'running'
+  const yours = revision?.method === 'handoff'
 
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -60,23 +68,64 @@ export function ReviewControls({
       {rewriting ? (
         <span className="flex items-center gap-1 text-xs text-brand-700">
           <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
-          Claude is rewriting this…
+          {yours ? 'Working on it…' : 'Claude is rewriting this…'}
         </span>
+      ) : revision?.status === 'handoff' ? (
+        <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setOpen(true)}>
+          <ClipboardCopy className="h-3 w-3" aria-hidden />
+          Waiting for Claude's answer: paste it here
+        </Button>
       ) : (
         <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setOpen(true)}>
           <PenLine className="h-3 w-3" aria-hidden />
           Revise
         </Button>
       )}
-      {revision?.status === 'failed' && <span className="text-xs text-status-red">Claude couldn't rewrite this: {revision.detail}</span>}
-      <ReviseDialog draftId={draftId} item={item} open={open} onOpenChange={setOpen} />
+      {revision?.status === 'failed' && (
+        <span className="text-xs text-status-red">
+          {yours ? "This rewrite couldn't be used" : "Claude couldn't rewrite this"}: {revision.detail}
+        </span>
+      )}
+      <ReviseDialog draftId={draftId} item={item} revision={revision} open={open} onOpenChange={setOpen} />
     </div>
   )
 }
 
-function ReviseDialog({ draftId, item, open, onOpenChange }: { draftId: string; item: Part; open: boolean; onOpenChange: (open: boolean) => void }) {
+function ReviseDialog({
+  draftId,
+  item,
+  revision,
+  open,
+  onOpenChange,
+}: {
+  draftId: string
+  item: Part
+  revision: TrainingRevision | undefined
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
   const revise = useReviseTrainingPart(draftId)
+  const startHandoff = useStartRevisionHandoff(draftId)
+  const submit = useSubmitRevisionAnswer(draftId)
   const [instruction, setInstruction] = useState('')
+  const sending = revise.isPending || startHandoff.isPending
+  // Writing it in Claude yourself (00114): the request is being prepared, or is waiting for Claude's answer.
+  const preparing = revision?.method === 'handoff' && (revision.status === 'queued' || revision.status === 'running')
+  const waiting = revision?.status === 'handoff' && revision.handoff_prompt ? revision : null
+
+  const askYourself = () =>
+    startHandoff.mutate({ partId: item.part.id, instruction }, { onSuccess: () => setInstruction(''), onError: (err) => toast.error(err.message) })
+  const send = (revisionId: string, answer: string) =>
+    submit.mutate(
+      { revisionId, answer },
+      {
+        onSuccess: () => {
+          toast.success('Checking the rewrite. It takes a few seconds.')
+          onOpenChange(false)
+        },
+        onError: (err) => toast.error(err.message),
+      },
+    )
 
   const ask = () =>
     revise.mutate(
@@ -104,23 +153,52 @@ function ReviseDialog({ draftId, item, open, onOpenChange }: { draftId: string; 
             <TabsTrigger value="edit">Edit it myself</TabsTrigger>
           </TabsList>
           <TabsContent value="claude" className="flex flex-col gap-2">
-            <Label htmlFor="instruction">What should change?</Label>
-            <Textarea
-              id="instruction"
-              rows={4}
-              value={instruction}
-              onChange={(e) => setInstruction(e.target.value)}
-              placeholder="For example: Meridian posts with the Post General Journal Entries app (F0718), not FB50. Keep it to three steps."
-            />
-            <p className="text-xs text-slate-500">Claude uses the same documents as the draft. You'll need to check the new version again.</p>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => onOpenChange(false)}>
-                Cancel
-              </Button>
-              <Button disabled={!instruction.trim() || revise.isPending} onClick={ask}>
-                {revise.isPending ? 'Sending…' : 'Rewrite with Claude'}
-              </Button>
-            </DialogFooter>
+            {waiting ? (
+              <>
+                <p className="text-sm text-slate-600">
+                  You asked: <span className="italic">{waiting.instruction}</span>
+                </p>
+                <HandoffPanel
+                  prompt={waiting.handoff_prompt!}
+                  detail={waiting.detail}
+                  what="piece"
+                  pending={submit.isPending}
+                  onSubmit={(answer) => send(waiting.id, answer)}
+                />
+              </>
+            ) : preparing ? (
+              <p className="flex items-center gap-2 py-6 text-sm text-slate-600">
+                <Loader2 className="h-4 w-4 animate-spin text-brand-600" aria-hidden />
+                Getting the request ready to copy into Claude…
+              </p>
+            ) : (
+              <>
+                <Label htmlFor="instruction">What should change?</Label>
+                <Textarea
+                  id="instruction"
+                  rows={4}
+                  value={instruction}
+                  onChange={(e) => setInstruction(e.target.value)}
+                  placeholder="For example: Meridian posts with the Post General Journal Entries app (F0718), not FB50. Keep it to three steps."
+                />
+                <p className="text-xs text-slate-500">
+                  Claude uses the same documents as the draft. You'll need to check the new version again. <strong>Rewrite in Claude myself</strong>{' '}
+                  uses your own Claude account: you copy a request into Claude and paste the answer back.
+                </p>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => onOpenChange(false)}>
+                    Cancel
+                  </Button>
+                  <Button variant="outline" disabled={!instruction.trim() || sending} onClick={askYourself}>
+                    <ClipboardCopy className="h-4 w-4" aria-hidden />
+                    Rewrite in Claude myself
+                  </Button>
+                  <Button disabled={!instruction.trim() || sending} onClick={ask}>
+                    {revise.isPending ? 'Sending…' : 'Rewrite with Claude'}
+                  </Button>
+                </DialogFooter>
+              </>
+            )}
           </TabsContent>
           <TabsContent value="edit">
             {/* Keyed so the form starts from the current wording each time it opens. */}

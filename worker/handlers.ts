@@ -9,6 +9,7 @@ import { ocrImage, ocrPdfPages, type Complete } from './extract/ocr.ts'
 import { findResemblances, type Candidate } from './extract/similar.ts'
 import { generateTraining } from './training/generate.ts'
 import { reviseTraining } from './training/revise.ts'
+import { finishRevisionHandoff, finishTrainingHandoff, prepareRevisionHandoff, prepareTrainingHandoff } from './training/handoff.ts'
 import type { Db, Handler } from './queue.ts'
 
 /** What handlers reach outside the database, replaced by stand-ins in tests. */
@@ -167,6 +168,12 @@ export function makeHandlers({ adapters, scanVerdict, readBlob }: Deps): Record<
 
     /** Rewrites one piece of a draft from a reviewer's instruction (00112). */
     revise_training: reviseTraining({ adapters, readBlob }),
+
+    /** Writing in Claude yourself (00114): the package to paste in, then the pasted answer, for drafts and single pieces. */
+    prepare_training_handoff: prepareTrainingHandoff(),
+    finish_training_handoff: finishTrainingHandoff(),
+    prepare_revision_handoff: prepareRevisionHandoff(),
+    finish_revision_handoff: finishRevisionHandoff(),
   }
 }
 

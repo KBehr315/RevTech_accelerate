@@ -8,12 +8,13 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PageHeader } from '@/components/common/PageHeader'
 import { useWorkspace } from '@/components/client/workspace'
-import { useDownloadSlides, useTrainingDraft, useTrainingDrafts, useTrainingReviews, useTrainingRevisions } from '@/hooks/useTraining'
+import { useDownloadSlides, useSubmitTrainingAnswer, useTrainingDraft, useTrainingDrafts, useTrainingReviews, useTrainingRevisions } from '@/hooks/useTraining'
 import type { ProvenanceLabel, TrainingBlock, TrainingContent, TrainingDraft, TrainingRevision } from '@/types/domain'
 import { DRAFT_STATUS_LABELS, OUTPUT_LABELS, PIECE_LABELS } from './labels'
+import { HandoffPanel } from './Handoff'
 import { CheckBox, ReviewControls, type Check } from './Review'
 
-const STATUS_VARIANT = { queued: 'neutral', generating: 'default', ready: 'warning', failed: 'danger' } as const
+const STATUS_VARIANT = { queued: 'neutral', generating: 'default', handoff: 'warning', ready: 'warning', failed: 'danger' } as const
 
 /** The client's training drafts: everyone's for Training Administrators, your own otherwise. */
 export function TrainingPage() {
@@ -67,6 +68,7 @@ export function TrainingDraftPage() {
   const { draftId } = useParams()
   const { data: draft, isLoading, error } = useTrainingDraft(draftId!)
   const download = useDownloadSlides()
+  const submit = useSubmitTrainingAnswer(draftId!)
 
   if (isLoading) return <p className="text-sm text-slate-500">Loading…</p>
   if (error || !draft) return <p className="text-sm text-status-red">This draft doesn't exist, or you can't see it.</p>
@@ -108,12 +110,28 @@ export function TrainingDraftPage() {
         }
       />
       {(draft.status === 'queued' || draft.status === 'generating') && <Writing draft={draft} />}
+      {draft.status === 'handoff' && draft.handoff_prompt && (
+        <Card>
+          <CardContent className="flex flex-col gap-4 p-5">
+            <p className="text-sm text-slate-600">You're writing this one in your own Claude account. Nothing is charged to the platform's AI.</p>
+            <HandoffPanel
+              prompt={draft.handoff_prompt}
+              detail={draft.status_detail}
+              what="draft"
+              pending={submit.isPending}
+              onSubmit={(answer) => submit.mutate(answer, { onError: (err) => toast.error(err.message) })}
+            />
+          </CardContent>
+        </Card>
+      )}
       {draft.status === 'failed' && (
         <Card className="border-status-red">
           <CardContent className="flex gap-3 p-4 text-sm">
             <AlertTriangle className="h-5 w-5 shrink-0 text-status-red" aria-hidden />
             <div>
-              <p className="font-medium text-slate-900">Claude couldn't write this draft.</p>
+              <p className="font-medium text-slate-900">
+                {draft.method === 'handoff' ? "This draft couldn't be finished." : "Claude couldn't write this draft."}
+              </p>
               <p className="text-slate-600">{draft.status_detail}</p>
             </div>
           </CardContent>
@@ -130,9 +148,13 @@ function Writing({ draft }: { draft: TrainingDraft }) {
       <CardContent className="flex items-start gap-3 p-5 text-sm">
         <Loader2 className="h-5 w-5 shrink-0 animate-spin text-brand-600" aria-hidden />
         <div>
-          <p className="font-medium text-slate-900">{draft.status_detail ?? 'Waiting to start…'}</p>
+          <p className="font-medium text-slate-900">
+            {draft.status_detail ?? (draft.method === 'handoff' ? 'Getting your request ready to copy into Claude…' : 'Waiting to start…')}
+          </p>
           <p className="text-slate-600">
-            This usually takes a few minutes. You can leave this page; the draft keeps going and appears under Training when it's done.
+            {draft.method === 'handoff'
+              ? 'This usually takes under a minute. If documents are still being read, it waits for them.'
+              : "This usually takes a few minutes. You can leave this page; the draft keeps going and appears under Training when it's done."}
           </p>
           <p className="mt-3 whitespace-pre-wrap rounded-lg bg-surface-muted p-3 text-slate-700">{draft.brief}</p>
         </div>
